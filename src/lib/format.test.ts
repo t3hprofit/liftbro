@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatDistance, formatSeconds, formatSet, parseDuration } from "./format";
+import {
+  formatDistance,
+  formatSeconds,
+  formatSet,
+  partsToSeconds,
+  secondsToParts,
+} from "./format";
 
 describe("durations", () => {
   it("formats seconds compactly", () => {
@@ -10,17 +16,19 @@ describe("durations", () => {
     expect(formatSeconds(-3)).toBe("0s");
   });
 
-  it("parses the ways people type a time", () => {
-    expect(parseDuration("45")).toBe(45);
-    expect(parseDuration(" 1:30 ")).toBe(90);
-    expect(parseDuration("1:02:05")).toBe(3725);
-    expect(parseDuration("2m")).toBe(120);
-    expect(parseDuration("1m30")).toBe(90);
-    expect(parseDuration("1min 30s")).toBe(90);
-    expect(parseDuration("30s")).toBe(30);
-    expect(parseDuration("")).toBeNull();
-    expect(parseDuration("abc")).toBeNull();
-    expect(parseDuration("1:99")).toBeNull();
+  it("splits seconds into min / sec boxes and back", () => {
+    expect(secondsToParts(3600)).toEqual({ min: "60", sec: "" });
+    expect(secondsToParts(45)).toEqual({ min: "", sec: "45" });
+    expect(secondsToParts(1935)).toEqual({ min: "32", sec: "15" });
+    expect(secondsToParts(undefined)).toEqual({ min: "", sec: "" });
+    expect(partsToSeconds({ min: "60", sec: "" })).toBe(3600);
+    expect(partsToSeconds({ min: "", sec: "45" })).toBe(45);
+    expect(partsToSeconds({ min: " 32 ", sec: "15" })).toBe(1935);
+    expect(partsToSeconds({ min: "0", sec: "90" })).toBe(90);
+    expect(partsToSeconds({ min: "", sec: "" })).toBeUndefined();
+    expect(partsToSeconds({ min: "0", sec: "0" })).toBeNull();
+    expect(partsToSeconds({ min: "1.5", sec: "" })).toBeNull();
+    expect(partsToSeconds({ min: "abc", sec: "" })).toBeNull();
   });
 
   it("formats a set by how it was logged", () => {
@@ -30,14 +38,6 @@ describe("durations", () => {
 });
 
 describe("cardio", () => {
-  it("reads a bare number as minutes when asked", () => {
-    expect(parseDuration("30", { bare: "minutes" })).toBe(1800);
-    expect(parseDuration("22.5", { bare: "minutes" })).toBe(1350);
-    expect(parseDuration("32:15", { bare: "minutes" })).toBe(1935);
-    expect(parseDuration("45s", { bare: "minutes" })).toBe(45);
-    expect(parseDuration("22.5")).toBeNull();
-  });
-
   it("formats distance and cardio entries", () => {
     expect(formatDistance(2.85)).toBe("2.85 mi");
     expect(formatDistance(3)).toBe("3 mi");

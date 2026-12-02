@@ -53,37 +53,29 @@ export function formatSeconds(total: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
 
+/** A duration as the two strings the min / sec boxes hold; zeros are blank. */
+export type DurationParts = { min: string; sec: string };
+
+export function secondsToParts(total?: number): DurationParts {
+  const t = Math.max(0, Math.round(total ?? 0));
+  const min = Math.floor(t / 60);
+  const sec = t % 60;
+  return { min: min ? String(min) : "", sec: sec ? String(sec) : "" };
+}
+
 /**
- * Parse what someone types into a time field: "45", "90", "1:30", "1:02:05",
- * "2m", "1m30". Returns whole seconds, or null if it doesn't make sense.
- * A bare number is seconds, unless `bare: "minutes"` (cardio, where "30"
- * means half an hour; decimals like "22.5" are fine there).
+ * Seconds from the min / sec boxes. Both blank → undefined (nothing entered);
+ * non-digits or a zero total → null (invalid). Sec over 59 just adds up, so
+ * "0 min 90 sec" is 90 seconds. Separate boxes because the phone number pad
+ * has no colon to type "1:30" with.
  */
-export function parseDuration(
-  input: string,
-  { bare = "seconds" }: { bare?: "seconds" | "minutes" } = {}
-): number | null {
-  const raw = input.trim().toLowerCase();
-  if (!raw) return null;
-  let m: RegExpMatchArray | null;
-  if (bare === "minutes" && (m = raw.match(/^(\d+(?:\.\d+)?)$/))) {
-    return Math.round(Number(m[1]) * 60);
-  }
-  if ((m = raw.match(/^(\d+)$/))) return Number(m[1]);
-  if ((m = raw.match(/^(\d+):(\d{1,2})$/))) {
-    const sec = Number(m[2]);
-    return sec < 60 ? Number(m[1]) * 60 + sec : null;
-  }
-  if ((m = raw.match(/^(\d+):(\d{1,2}):(\d{1,2})$/))) {
-    const min = Number(m[2]);
-    const sec = Number(m[3]);
-    return min < 60 && sec < 60 ? Number(m[1]) * 3600 + min * 60 + sec : null;
-  }
-  if ((m = raw.match(/^(\d+)m(?:in)?\s*(\d+)?s?$/))) {
-    return Number(m[1]) * 60 + Number(m[2] ?? 0);
-  }
-  if ((m = raw.match(/^(\d+)s(?:ec)?$/))) return Number(m[1]);
-  return null;
+export function partsToSeconds({ min, sec }: DurationParts): number | null | undefined {
+  const m = min.trim();
+  const s = sec.trim();
+  if (!m && !s) return undefined;
+  if ((m && !/^\d+$/.test(m)) || (s && !/^\d+$/.test(s))) return null;
+  const total = Number(m || 0) * 60 + Number(s || 0);
+  return total > 0 ? total : null;
 }
 
 /** "2.85 mi" — up to two decimals, which is what treadmills show. */

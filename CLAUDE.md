@@ -29,7 +29,9 @@ version just needs to work.
 - Timed exercises (plank, battle ropes…): `Store.timedExercises` holds
   lower-cased names; timed sets are `{ weight: 0, reps: 0, seconds }` and a
   plan target is `{ sets, seconds }` instead of `{ sets, reps }`. Logger shows
-  one time field (accepts "45", "1:30", "2m"). Picker's "Create … · timed"
+  min + sec boxes (`DurationInput`; the phone number pad has no colon, so
+  one box meant typing 3600 for an hour). Plan editor: tap a timed target's
+  "s" to flip it to "min". Picker's "Create … · timed"
   row creates a new timed exercise. Plans → EXERCISES toggles timed per name
   and offers to convert past weight×reps sets (reps or weight column →
   seconds). Display is always driven by the set's own data, never the toggle.
@@ -41,7 +43,7 @@ version just needs to work.
   never overlaps `timedExercises`; `exerciseKind()` → reps | timed | cardio).
   A cardio entry is `{ weight: 0, reps: 0, seconds?, distance?, calories? }`
   — miles, time or distance required, calories optional. Logger shows Time
-  (bare number = minutes, "32:15" ok) / Miles / Calories, read off the
+  (min + sec boxes) / Miles / Calories, read off the
   machine. Plan target is `{ sets: 1, seconds }`, edited in minutes. PR =
   farther (longer if no distance). Session header and History show miles
   instead of "0 lb" for cardio-only sessions. Picker has "Create … · cardio";

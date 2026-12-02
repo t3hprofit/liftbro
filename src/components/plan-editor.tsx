@@ -20,36 +20,37 @@ import {
 
 /**
  * Editor-local row: targets stay strings while typing so "" is allowed.
- * `amount` is reps, seconds when the exercise is timed, or minutes (decimals
- * allowed) for cardio. Timed and cardio targets are stored as seconds.
+ * `amount` is reps, or a time in seconds or minutes per `minutes` (cardio is
+ * always minutes, decimals allowed; timed rows can flip between the two by
+ * tapping the unit). Timed and cardio targets are stored as seconds.
  */
-type Row = { id: string; name: string; sets: string; amount: string; kind: ExerciseKind };
-
-const AMOUNT_SUFFIX: Record<ExerciseKind, string> = { reps: "", timed: "s", cardio: "min" };
-const AMOUNT_LABEL: Record<ExerciseKind, string> = {
-  reps: "reps",
-  timed: "seconds",
-  cardio: "minutes",
+type Row = {
+  id: string;
+  name: string;
+  sets: string;
+  amount: string;
+  kind: ExerciseKind;
+  minutes: boolean;
 };
 
 function toRows(plan: Plan | null, store: Store): Row[] {
   if (!plan) return [];
   return plan.exercises.map((e) => {
     const stored = exerciseKind(store, e.name);
+    const secs = e.target.seconds;
     // The target's own shape wins over the toggle for reps vs time.
-    const kind: ExerciseKind =
-      e.target.seconds == null ? "reps" : stored === "cardio" ? "cardio" : "timed";
-    const amount =
-      kind === "cardio"
-        ? String(Math.round((e.target.seconds! / 60) * 100) / 100)
-        : String(e.target.seconds ?? e.target.reps ?? "");
-    return { id: e.id, name: e.name, sets: String(e.target.sets), amount, kind };
+    const kind: ExerciseKind = secs == null ? "reps" : stored === "cardio" ? "cardio" : "timed";
+    const minutes = kind === "cardio" || (kind === "timed" && secs! >= 60 && secs! % 60 === 0);
+    const amount = minutes
+      ? String(Math.round((secs! / 60) * 100) / 100)
+      : String(secs ?? e.target.reps ?? "");
+    return { id: e.id, name: e.name, sets: String(e.target.sets), amount, kind, minutes };
   });
 }
 
 /** Parsed target amount in plan units (reps or seconds), or NaN. */
 function amountValue(r: Row): number {
-  if (r.kind === "cardio") return Math.round(Number(r.amount) * 60);
+  if (r.kind !== "reps" && r.minutes) return Math.round(Number(r.amount) * 60);
   return Number.parseInt(r.amount, 10);
 }
 
@@ -183,7 +184,9 @@ export function PlanEditor({
             <div className="grid grid-cols-[1fr_3.5rem_3.5rem_auto] items-center gap-2 px-2 pb-1 text-[0.65rem] font-semibold tracking-widest text-muted-foreground uppercase">
               <span>Exercise</span>
               <span className="text-center">Sets</span>
-              <span className="text-center">Reps</span>
+              <span className="text-center">
+                {rows.every((r) => r.kind === "reps") ? "Reps" : "Target"}
+              </span>
               <span className="w-[4.5rem]" />
             </div>
             <ul className="space-y-1">
@@ -205,18 +208,32 @@ export function PlanEditor({
                   />
                   <div className="relative">
                     <Input
-                      inputMode={row.kind === "cardio" ? "decimal" : "numeric"}
-                      aria-label={`${row.name} ${AMOUNT_LABEL[row.kind]}`}
+                      inputMode={row.minutes ? "decimal" : "numeric"}
+                      aria-label={`${row.name} ${
+                        row.kind === "reps" ? "reps" : row.minutes ? "minutes" : "seconds"
+                      }`}
                       value={row.amount}
                       onChange={(e) => patch(row.id, { amount: e.target.value })}
                       className={`h-9 px-2 text-center tabular-nums ${
-                        row.kind === "timed" ? "pr-4" : row.kind === "cardio" ? "pr-6" : ""
+                        row.kind === "reps" ? "" : row.minutes ? "pr-6" : "pr-4"
                       }`}
                     />
-                    {AMOUNT_SUFFIX[row.kind] && (
+                    {row.kind === "cardio" && (
                       <span className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-[0.65rem] text-muted-foreground">
-                        {AMOUNT_SUFFIX[row.kind]}
+                        min
                       </span>
+                    )}
+                    {row.kind === "timed" && (
+                      // Tap the unit to flip it: "60 s" → "60 min". The number
+                      // stays put — it's the unit you meant that changes.
+                      <button
+                        type="button"
+                        aria-label={`${row.name}: use ${row.minutes ? "seconds" : "minutes"}`}
+                        onClick={() => patch(row.id, { minutes: !row.minutes })}
+                        className="absolute top-1/2 right-0.5 -translate-y-1/2 rounded px-1 py-1 text-[0.65rem] text-primary underline decoration-dotted underline-offset-2"
+                      >
+                        {row.minutes ? "min" : "s"}
+                      </button>
                     )}
                   </div>
                   <div className="flex w-[4.5rem] justify-end">
@@ -266,7 +283,10 @@ export function PlanEditor({
             cardio: ["1", "20"],
           };
           const [sets, amount] = defaults[kind];
-          setRows((rs) => [...rs, { id: newId(), name: picked, sets, amount, kind }]);
+          setRows((rs) => [
+            ...rs,
+            { id: newId(), name: picked, sets, amount, kind, minutes: kind === "cardio" },
+          ]);
         }}
       />
 

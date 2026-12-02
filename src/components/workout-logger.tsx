@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Plus, Timer, Trash2, X } from "lucide-react";
+import { Check, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -14,8 +14,10 @@ import {
   formatSeconds,
   formatSet,
   isCardioSet,
-  parseDuration,
+  partsToSeconds,
+  secondsToParts,
 } from "@/lib/format";
+import { DurationInput } from "@/components/duration-input";
 import { prSetIds } from "@/lib/stats";
 import {
   addCardioSet,
@@ -111,7 +113,7 @@ function LastTime({ sets }: { sets: WorkoutExercise["sets"] }) {
   );
 }
 
-/** Timed exercises: one field that takes "45", "1:30" or "2m". */
+/** Timed exercises: min / sec boxes, pre-filled from the plan or last time. */
 function TimedSetLogger({
   exercise,
   store,
@@ -124,35 +126,24 @@ function TimedSetLogger({
   update: UpdateFn;
 }) {
   const last = lastPerformance(store, exercise.name);
-  const [time, setTime] = useState(() => {
-    if (exercise.target?.seconds) return String(exercise.target.seconds);
-    const prev = last?.sets[last.sets.length - 1].seconds;
-    return prev ? String(prev) : "";
-  });
-  const seconds = parseDuration(time);
-  const valid = seconds != null && seconds > 0;
+  const [time, setTime] = useState(() =>
+    secondsToParts(exercise.target?.seconds ?? last?.sets[last.sets.length - 1].seconds)
+  );
+  const seconds = partsToSeconds(time);
+  const valid = seconds != null;
 
   return (
     <div className="space-y-2">
       {last && <LastTime sets={last.sets} />}
       <SetList exercise={exercise} prs={prs} update={update} />
       <div className="flex gap-2">
-        <div className="relative flex-1">
-          <Timer className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            inputMode="numeric"
-            placeholder="Seconds (or 1:30)"
-            aria-label="Time"
-            value={time}
-            onChange={(e) => setTime(e.target.value)}
-            className="pl-9"
-          />
-          {valid && (
-            <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-muted-foreground tabular-nums">
-              {formatSeconds(seconds)}
-            </span>
-          )}
-        </div>
+        <DurationInput
+          label="Time"
+          value={time}
+          onChange={setTime}
+          invalid={seconds === null}
+          className="flex-1"
+        />
         <Button
           onClick={() => valid && update((s) => addTimedSet(s, exercise.id, seconds))}
           disabled={!valid}
@@ -178,8 +169,7 @@ function FieldLabel({ htmlFor, children }: { htmlFor: string; children: React.Re
 
 /**
  * Cardio (treadmill, bike…): time, distance and calories, read straight off
- * the machine. Time or distance is enough; calories are optional. A bare
- * number in the time field is minutes ("30"), "32:15" works too.
+ * the machine. Time or distance is enough; calories are optional.
  */
 function CardioLogger({
   exercise,
@@ -193,15 +183,13 @@ function CardioLogger({
   update: UpdateFn;
 }) {
   const last = lastPerformance(store, exercise.name);
-  const [time, setTime] = useState(() => {
-    if (exercise.target?.seconds) return formatSeconds(exercise.target.seconds);
-    const prev = last?.sets[last.sets.length - 1].seconds;
-    return prev ? formatSeconds(prev) : "";
-  });
+  const [time, setTime] = useState(() =>
+    secondsToParts(exercise.target?.seconds ?? last?.sets[last.sets.length - 1].seconds)
+  );
   const [distance, setDistance] = useState("");
   const [calories, setCalories] = useState("");
 
-  const seconds = time.trim() ? parseDuration(time, { bare: "minutes" }) : undefined;
+  const seconds = partsToSeconds(time);
   const miles = distance.trim() ? Number(distance) : undefined;
   const cal = calories.trim() ? Number(calories) : undefined;
   const timeOk = seconds === undefined || (seconds != null && seconds > 0);
@@ -228,18 +216,11 @@ function CardioLogger({
     <div className="space-y-2">
       {last && <LastTime sets={last.sets} />}
       <SetList exercise={exercise} prs={prs} update={update} />
-      <div className="grid grid-cols-3 gap-2">
-        <div>
-          <FieldLabel htmlFor={`${id}-time`}>Time</FieldLabel>
-          <Input
-            id={`${id}-time`}
-            inputMode="decimal"
-            placeholder="Minutes"
-            value={time}
-            onChange={(e) => setTime(e.target.value)}
-            aria-invalid={!timeOk || undefined}
-          />
-        </div>
+      <div>
+        <FieldLabel htmlFor={`${id}-time`}>Time</FieldLabel>
+        <DurationInput id={`${id}-time`} label="Time" value={time} onChange={setTime} invalid={!timeOk} />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
         <div>
           <FieldLabel htmlFor={`${id}-distance`}>Miles</FieldLabel>
           <Input
