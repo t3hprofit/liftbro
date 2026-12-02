@@ -47,7 +47,11 @@ version just needs to work.
   machine. Plan target is `{ sets: 1, seconds }`, edited in minutes. PR =
   farther (longer if no distance). Session header and History show miles
   instead of "0 lb" for cardio-only sessions. Picker has "Create … · cardio";
-  Plans → EXERCISES is a Reps/Timed/Cardio picker. Seeds marked cardio on
+  Plans → EXERCISES is a Reps/Timed/Cardio picker. Cardio has no sets (plan
+  rows show "–", saved as 1). `Store.cardioNoDistance` = cardio that skips
+  miles (Yoga, Pilates seeded; "Track miles" switch per exercise): logger shows
+  time + calories only. First load after that shipped moves a timed "Yoga"
+  over (`seedNoDistanceExercises`). Seeds marked cardio on
   first load after release (`seedCardioExercises`), moving any timed ones
   over (a timed set is a valid time-only cardio entry).
 - Target audience includes the owner's wife, who is new to lifting and to

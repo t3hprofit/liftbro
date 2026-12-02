@@ -94,6 +94,9 @@ export type Store = {
   /** Lower-cased names of cardio exercises (treadmill, bike…). Never overlaps
    *  timedExercises. */
   cardioExercises: string[];
+  /** Lower-cased names of cardio exercises that don't track miles (yoga…):
+   *  just time and calories. Only matters while the exercise is cardio. */
+  cardioNoDistance: string[];
 };
 
 const STORAGE_KEY = "liftbro.v1";
@@ -143,10 +146,15 @@ export const SEED_EXERCISES = [
   "Elliptical",
   "Rowing Machine",
   "Stair Climber",
+  "Yoga",
+  "Pilates",
 ];
 
 /** Exercises that are timed out of the box. Everything else is weight × reps. */
 export const SEED_TIMED_EXERCISES = ["Plank", "Battle Ropes", "Dead Hang"];
+
+/** Cardio out of the box that has no distance: time (and calories) only. */
+export const SEED_NO_DISTANCE_EXERCISES = ["Yoga", "Pilates"];
 
 /** Exercises that are cardio out of the box. */
 export const SEED_CARDIO_EXERCISES = [
@@ -156,6 +164,8 @@ export const SEED_CARDIO_EXERCISES = [
   "Elliptical",
   "Rowing Machine",
   "Stair Climber",
+  "Yoga",
+  "Pilates",
 ];
 
 /**
@@ -462,6 +472,7 @@ export function emptyStore(): Store {
     libraryVersion: LIBRARY_VERSION,
     timedExercises: SEED_TIMED_EXERCISES.map(nameKey),
     cardioExercises: SEED_CARDIO_EXERCISES.map(nameKey),
+    cardioNoDistance: SEED_NO_DISTANCE_EXERCISES.map(nameKey),
   };
 }
 
@@ -501,6 +512,8 @@ export function loadStore(): Store {
       : (parsed.timedExercises as string[]);
     const firstCardioLoad = !Array.isArray(parsed.cardioExercises);
     const cardioExercises = firstCardioLoad ? [] : (parsed.cardioExercises as string[]);
+    const firstNoDistanceLoad = !Array.isArray(parsed.cardioNoDistance);
+    const cardioNoDistance = firstNoDistanceLoad ? [] : (parsed.cardioNoDistance as string[]);
     let store: Store = !Array.isArray(parsed.plans)
       ? {
           ...emptyStore(),
@@ -508,6 +521,7 @@ export function loadStore(): Store {
           activeWorkout: parsed.activeWorkout ?? null,
           timedExercises,
           cardioExercises: SEED_CARDIO_EXERCISES.map(nameKey),
+          cardioNoDistance,
         }
       : syncLibrary({
           version: 1,
@@ -519,12 +533,14 @@ export function loadStore(): Store {
             typeof parsed.libraryVersion === "number" ? parsed.libraryVersion : 1,
           timedExercises,
           cardioExercises,
+          cardioNoDistance,
         });
     // Data from before timed sets existed: sets for now-timed exercises were
     // logged as weight × reps with the seconds in one column. Convert the
     // unambiguous ones once; the rest get the prompt on the Exercises screen.
     if (firstTimedLoad) store = upgradeLegacyTimedSets(store);
     if (firstCardioLoad) store = seedCardioExercises(store);
+    if (firstNoDistanceLoad) store = seedNoDistanceExercises(store);
     return store;
   } catch {
     return emptyStore();
@@ -704,6 +720,34 @@ export function setExerciseKind(store: Store, exerciseName: string, kind: Exerci
 export function setExerciseTimed(store: Store, exerciseName: string, timed: boolean): Store {
   if (timed) return setExerciseKind(store, exerciseName, "timed");
   return isTimed(store, exerciseName) ? setExerciseKind(store, exerciseName, "reps") : store;
+}
+
+/** Whether a cardio exercise asks for miles. Yoga doesn't. */
+export function tracksDistance(store: Store, exerciseName: string): boolean {
+  return !store.cardioNoDistance.includes(nameKey(exerciseName));
+}
+
+export function setTracksDistance(store: Store, exerciseName: string, on: boolean): Store {
+  const key = nameKey(exerciseName);
+  if (!key || tracksDistance(store, exerciseName) === on) return store;
+  return {
+    ...store,
+    cardioNoDistance: on
+      ? store.cardioNoDistance.filter((k) => k !== key)
+      : [...store.cardioNoDistance, key],
+  };
+}
+
+/**
+ * First load after no-distance cardio shipped: yoga and pilates become cardio
+ * without miles — including a hand-made timed "Yoga", whose time-only sets
+ * are already valid cardio entries.
+ */
+export function seedNoDistanceExercises(store: Store): Store {
+  return SEED_NO_DISTANCE_EXERCISES.reduce(
+    (s, name) => setTracksDistance(setExerciseKind(s, name, "cardio"), name, false),
+    store
+  );
 }
 
 /**

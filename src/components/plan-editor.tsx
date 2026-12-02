@@ -54,15 +54,20 @@ function amountValue(r: Row): number {
   return Number.parseInt(r.amount, 10);
 }
 
+/** Cardio is one block, so it's always 1 set whatever the box once said. */
+function setsValue(r: Row): number {
+  return r.kind === "cardio" ? 1 : Number.parseInt(r.sets, 10);
+}
+
 function rowValid(r: Row): boolean {
-  const sets = Number.parseInt(r.sets, 10);
+  const sets = setsValue(r);
   const amount = amountValue(r);
   return Number.isInteger(sets) && sets > 0 && Number.isInteger(amount) && amount > 0;
 }
 
 function toExercises(rows: Row[]): PlanExercise[] {
   return rows.filter(rowValid).map((r) => {
-    const sets = Number.parseInt(r.sets, 10);
+    const sets = setsValue(r);
     const amount = amountValue(r);
     return {
       id: r.id,
@@ -199,13 +204,20 @@ export function PlanEditor({
                     <span className="truncate">{row.name}</span>
                     <KindIcon kind={row.kind} />
                   </span>
-                  <Input
-                    inputMode="numeric"
-                    aria-label={`${row.name} sets`}
-                    value={row.sets}
-                    onChange={(e) => patch(row.id, { sets: e.target.value })}
-                    className="h-9 px-2 text-center tabular-nums"
-                  />
+                  {row.kind === "cardio" ? (
+                    // One block of cardio — no sets to choose.
+                    <span className="text-center text-muted-foreground" aria-hidden>
+                      –
+                    </span>
+                  ) : (
+                    <Input
+                      inputMode="numeric"
+                      aria-label={`${row.name} sets`}
+                      value={row.sets}
+                      onChange={(e) => patch(row.id, { sets: e.target.value })}
+                      className="h-9 px-2 text-center tabular-nums"
+                    />
+                  )}
                   <div className="relative">
                     <Input
                       inputMode={row.minutes ? "decimal" : "numeric"}

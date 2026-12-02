@@ -64,7 +64,9 @@ export default function HistoryPage() {
                 {formatTime(workout.startedAt)}
                 {workout.finishedAt &&
                   ` · ${formatDuration(workout.startedAt, workout.finishedAt)}`}
-                {` · ${workoutSetCount(workout)} sets`}
+                {` · ${workoutSetCount(workout)} ${
+                  workoutSetCount(workout) === 1 ? "set" : "sets"
+                }`}
                 {(workoutVolume(workout) > 0 || workoutDistance(workout) === 0) &&
                   ` · ${formatNumber(workoutVolume(workout))} lb`}
                 {workoutDistance(workout) > 0 &&

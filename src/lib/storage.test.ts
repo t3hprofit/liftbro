@@ -32,6 +32,9 @@ import {
   removeExercise,
   removeSet,
   SEED_CARDIO_EXERCISES,
+  SEED_NO_DISTANCE_EXERCISES,
+  setTracksDistance,
+  tracksDistance,
   SEED_TIMED_EXERCISES,
   setExerciseKind,
   setExerciseTimed,
@@ -865,5 +868,57 @@ describe("cardio exercises", () => {
     // one-shot: un-marking a seed sticks
     saveStore(setExerciseKind(s, "Elliptical", "reps"));
     expect(exerciseKind(loadStore(), "Elliptical")).toBe("reps");
+  });
+});
+
+describe("cardio without miles (yoga)", () => {
+  it("seeds yoga and pilates as cardio with no distance", () => {
+    const s = emptyStore();
+    expect(exerciseKind(s, "Yoga")).toBe("cardio");
+    expect(tracksDistance(s, "yoga")).toBe(false);
+    expect(tracksDistance(s, "Pilates")).toBe(false);
+    expect(tracksDistance(s, "Treadmill")).toBe(true);
+    for (const n of SEED_NO_DISTANCE_EXERCISES) expect(SEED_CARDIO_EXERCISES).toContain(n);
+  });
+
+  it("toggles miles per exercise, idempotently", () => {
+    let s = emptyStore();
+    s = setTracksDistance(s, "Stationary Bike", false);
+    expect(tracksDistance(s, "stationary bike")).toBe(false);
+    expect(setTracksDistance(s, "STATIONARY BIKE", false)).toBe(s);
+    s = setTracksDistance(s, "Stationary Bike", true);
+    expect(tracksDistance(s, "Stationary Bike")).toBe(true);
+  });
+
+  it("moves a hand-made timed Yoga to no-miles cardio once, keeping its sets", () => {
+    localStorage.setItem(
+      "liftbro.v1",
+      JSON.stringify({
+        version: 1,
+        workouts: [
+          {
+            id: "w1",
+            startedAt: "2026-12-01T18:00:00.000Z",
+            finishedAt: "2026-12-01T19:00:00.000Z",
+            exercises: [
+              { id: "e1", name: "Yoga", sets: [{ id: "s1", weight: 0, reps: 0, seconds: 3600 }] },
+            ],
+          },
+        ],
+        activeWorkout: null,
+        plans: [],
+        libraryVersion: LIBRARY_VERSION,
+        timedExercises: ["plank", "yoga"],
+        cardioExercises: ["treadmill"],
+      })
+    );
+    const s = loadStore();
+    expect(exerciseKind(s, "Yoga")).toBe("cardio");
+    expect(tracksDistance(s, "Yoga")).toBe(false);
+    expect(s.timedExercises).toEqual(["plank"]);
+    expect(lastPerformance(s, "Yoga")!.sets[0].seconds).toBe(3600);
+    // one-shot: turning miles back on sticks
+    saveStore(setTracksDistance(s, "Yoga", true));
+    expect(tracksDistance(loadStore(), "Yoga")).toBe(true);
   });
 });

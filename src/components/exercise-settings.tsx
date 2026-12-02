@@ -12,6 +12,8 @@ import {
   exerciseNameSuggestions,
   filterExerciseNames,
   setExerciseKind,
+  setTracksDistance,
+  tracksDistance,
   unconvertedSets,
   type ExerciseKind,
   type Store,
@@ -42,8 +44,8 @@ export function ExerciseSettings({ store, update }: { store: Store; update: Upda
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
-        Timed exercises get a seconds field instead of weight and reps. Cardio gets
-        time, miles and calories.
+        Timed (plank) is sets of a time instead of weight × reps. Cardio is one block
+        of time, miles and calories — switch miles off for yoga and the like.
       </p>
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -103,6 +105,21 @@ export function ExerciseSettings({ store, update }: { store: Store; update: Upda
                       ))}
                     </div>
                   </div>
+                  {kind === "cardio" && (
+                    <label className="mt-1 flex items-center justify-end gap-2 text-xs text-muted-foreground">
+                      Track miles
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        aria-label={`${name} tracks miles`}
+                        checked={tracksDistance(store, name)}
+                        onChange={(e) =>
+                          update((s) => setTracksDistance(s, name, e.target.checked))
+                        }
+                        className="size-4 accent-primary"
+                      />
+                    </label>
+                  )}
                   {askConvert && (
                     <div className="mt-1.5 rounded-lg bg-muted px-3 py-2 text-xs">
                       <p className="text-muted-foreground">

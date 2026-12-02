@@ -31,6 +31,7 @@ import {
   removeExercise,
   removeSet,
   setExerciseKind,
+  tracksDistance,
   workoutDistance,
   workoutVolume,
   type ExerciseKind,
@@ -169,7 +170,9 @@ function FieldLabel({ htmlFor, children }: { htmlFor: string; children: React.Re
 
 /**
  * Cardio (treadmill, bike…): time, distance and calories, read straight off
- * the machine. Time or distance is enough; calories are optional.
+ * the machine. Time or distance is enough; calories are optional. Cardio
+ * that doesn't track miles (yoga) shows just time and calories, and then
+ * time is required.
  */
 function CardioLogger({
   exercise,
@@ -183,6 +186,7 @@ function CardioLogger({
   update: UpdateFn;
 }) {
   const last = lastPerformance(store, exercise.name);
+  const withDistance = tracksDistance(store, exercise.name);
   const [time, setTime] = useState(() =>
     secondsToParts(exercise.target?.seconds ?? last?.sets[last.sets.length - 1].seconds)
   );
@@ -190,7 +194,7 @@ function CardioLogger({
   const [calories, setCalories] = useState("");
 
   const seconds = partsToSeconds(time);
-  const miles = distance.trim() ? Number(distance) : undefined;
+  const miles = withDistance && distance.trim() ? Number(distance) : undefined;
   const cal = calories.trim() ? Number(calories) : undefined;
   const timeOk = seconds === undefined || (seconds != null && seconds > 0);
   const milesOk = miles === undefined || (Number.isFinite(miles) && miles > 0);
@@ -212,44 +216,63 @@ function CardioLogger({
   };
 
   const id = exercise.id;
+  const caloriesField = (
+    <div>
+      <FieldLabel htmlFor={`${id}-calories`}>Calories</FieldLabel>
+      <Input
+        id={`${id}-calories`}
+        inputMode="numeric"
+        placeholder="Optional"
+        value={calories}
+        onChange={(e) => setCalories(e.target.value)}
+        aria-invalid={!calOk || undefined}
+      />
+    </div>
+  );
+  const timeField = (
+    <div>
+      <FieldLabel htmlFor={`${id}-time`}>Time</FieldLabel>
+      <DurationInput id={`${id}-time`} label="Time" value={time} onChange={setTime} invalid={!timeOk} />
+    </div>
+  );
+
   return (
     <div className="space-y-2">
       {last && <LastTime sets={last.sets} />}
       <SetList exercise={exercise} prs={prs} update={update} />
-      <div>
-        <FieldLabel htmlFor={`${id}-time`}>Time</FieldLabel>
-        <DurationInput id={`${id}-time`} label="Time" value={time} onChange={setTime} invalid={!timeOk} />
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <FieldLabel htmlFor={`${id}-distance`}>Miles</FieldLabel>
-          <Input
-            id={`${id}-distance`}
-            inputMode="decimal"
-            placeholder="0.00"
-            value={distance}
-            onChange={(e) => setDistance(e.target.value)}
-            aria-invalid={!milesOk || undefined}
-          />
+      {withDistance ? (
+        <>
+          {timeField}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <FieldLabel htmlFor={`${id}-distance`}>Miles</FieldLabel>
+              <Input
+                id={`${id}-distance`}
+                inputMode="decimal"
+                placeholder="0.00"
+                value={distance}
+                onChange={(e) => setDistance(e.target.value)}
+                aria-invalid={!milesOk || undefined}
+              />
+            </div>
+            {caloriesField}
+          </div>
+        </>
+      ) : (
+        // Yoga & co: no miles, so time and calories share a row.
+        <div className="grid grid-cols-[2fr_1fr] gap-2">
+          {timeField}
+          {caloriesField}
         </div>
-        <div>
-          <FieldLabel htmlFor={`${id}-calories`}>Calories</FieldLabel>
-          <Input
-            id={`${id}-calories`}
-            inputMode="numeric"
-            placeholder="Optional"
-            value={calories}
-            onChange={(e) => setCalories(e.target.value)}
-            aria-invalid={!calOk || undefined}
-          />
-        </div>
-      </div>
+      )}
       <Button className="w-full" onClick={log} disabled={!valid} aria-label="Log cardio">
         <Plus /> LOG IT
       </Button>
-      <p className="text-center text-xs text-muted-foreground">
-        Copy it off the machine. Time or miles is enough.
-      </p>
+      {withDistance && (
+        <p className="text-center text-xs text-muted-foreground">
+          Copy it off the machine. Time or miles is enough.
+        </p>
+      )}
     </div>
   );
 }
