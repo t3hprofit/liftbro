@@ -56,11 +56,19 @@ export function formatSeconds(total: number): string {
 /**
  * Parse what someone types into a time field: "45", "90", "1:30", "1:02:05",
  * "2m", "1m30". Returns whole seconds, or null if it doesn't make sense.
+ * A bare number is seconds, unless `bare: "minutes"` (cardio, where "30"
+ * means half an hour; decimals like "22.5" are fine there).
  */
-export function parseDuration(input: string): number | null {
+export function parseDuration(
+  input: string,
+  { bare = "seconds" }: { bare?: "seconds" | "minutes" } = {}
+): number | null {
   const raw = input.trim().toLowerCase();
   if (!raw) return null;
   let m: RegExpMatchArray | null;
+  if (bare === "minutes" && (m = raw.match(/^(\d+(?:\.\d+)?)$/))) {
+    return Math.round(Number(m[1]) * 60);
+  }
   if ((m = raw.match(/^(\d+)$/))) return Number(m[1]);
   if ((m = raw.match(/^(\d+):(\d{1,2})$/))) {
     const sec = Number(m[2]);
@@ -78,7 +86,36 @@ export function parseDuration(input: string): number | null {
   return null;
 }
 
-/** One logged set, however it was logged: "135×8" or "45s". */
-export function formatSet(set: { weight: number; reps: number; seconds?: number }): string {
+/** "2.85 mi" — up to two decimals, which is what treadmills show. */
+export function formatDistance(miles: number): string {
+  return `${miles.toLocaleString("en-US", { maximumFractionDigits: 2 })} mi`;
+}
+
+type SetLike = {
+  weight: number;
+  reps: number;
+  seconds?: number;
+  distance?: number;
+  calories?: number;
+};
+
+/** True for a cardio entry (has a distance or calories). A time-only cardio
+ *  entry is indistinguishable from a timed set, and displays the same. */
+export function isCardioSet(set: SetLike): boolean {
+  return set.distance != null || set.calories != null;
+}
+
+/** One logged set, however it was logged: "135×8", "45s" or
+ *  "32:15 · 2.85 mi · 64 cal". */
+export function formatSet(set: SetLike): string {
+  if (isCardioSet(set)) {
+    return [
+      set.seconds != null ? formatSeconds(set.seconds) : null,
+      set.distance != null ? formatDistance(set.distance) : null,
+      set.calories != null ? `${formatNumber(set.calories)} cal` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
   return set.seconds != null ? formatSeconds(set.seconds) : `${formatNumber(set.weight)}×${set.reps}`;
 }

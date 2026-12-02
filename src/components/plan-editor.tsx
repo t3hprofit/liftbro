@@ -1,17 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Timer, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ConfirmButton } from "@/components/confirm-button";
-import { ExercisePicker } from "@/components/exercise-picker";
+import { ExercisePicker, KindIcon } from "@/components/exercise-picker";
 import {
-  isTimed,
+  exerciseKind,
   newId,
   PROGRAM_LIBRARY,
-  setExerciseTimed,
+  setExerciseKind,
+  type ExerciseKind,
   type Plan,
   type PlanExercise,
   type Store,
@@ -19,35 +20,53 @@ import {
 
 /**
  * Editor-local row: targets stay strings while typing so "" is allowed.
- * `amount` is reps, or seconds when the exercise is timed.
+ * `amount` is reps, seconds when the exercise is timed, or minutes (decimals
+ * allowed) for cardio. Timed and cardio targets are stored as seconds.
  */
-type Row = { id: string; name: string; sets: string; amount: string; timed: boolean };
+type Row = { id: string; name: string; sets: string; amount: string; kind: ExerciseKind };
+
+const AMOUNT_SUFFIX: Record<ExerciseKind, string> = { reps: "", timed: "s", cardio: "min" };
+const AMOUNT_LABEL: Record<ExerciseKind, string> = {
+  reps: "reps",
+  timed: "seconds",
+  cardio: "minutes",
+};
 
 function toRows(plan: Plan | null, store: Store): Row[] {
   if (!plan) return [];
-  return plan.exercises.map((e) => ({
-    id: e.id,
-    name: e.name,
-    sets: String(e.target.sets),
-    amount: String(e.target.seconds ?? e.target.reps ?? ""),
-    timed: e.target.seconds != null || isTimed(store, e.name),
-  }));
+  return plan.exercises.map((e) => {
+    const stored = exerciseKind(store, e.name);
+    // The target's own shape wins over the toggle for reps vs time.
+    const kind: ExerciseKind =
+      e.target.seconds == null ? "reps" : stored === "cardio" ? "cardio" : "timed";
+    const amount =
+      kind === "cardio"
+        ? String(Math.round((e.target.seconds! / 60) * 100) / 100)
+        : String(e.target.seconds ?? e.target.reps ?? "");
+    return { id: e.id, name: e.name, sets: String(e.target.sets), amount, kind };
+  });
+}
+
+/** Parsed target amount in plan units (reps or seconds), or NaN. */
+function amountValue(r: Row): number {
+  if (r.kind === "cardio") return Math.round(Number(r.amount) * 60);
+  return Number.parseInt(r.amount, 10);
 }
 
 function rowValid(r: Row): boolean {
   const sets = Number.parseInt(r.sets, 10);
-  const amount = Number.parseInt(r.amount, 10);
+  const amount = amountValue(r);
   return Number.isInteger(sets) && sets > 0 && Number.isInteger(amount) && amount > 0;
 }
 
 function toExercises(rows: Row[]): PlanExercise[] {
   return rows.filter(rowValid).map((r) => {
     const sets = Number.parseInt(r.sets, 10);
-    const amount = Number.parseInt(r.amount, 10);
+    const amount = amountValue(r);
     return {
       id: r.id,
       name: r.name,
-      target: r.timed ? { sets, seconds: amount } : { sets, reps: amount },
+      target: r.kind === "reps" ? { sets, reps: amount } : { sets, seconds: amount },
     };
   });
 }
@@ -175,9 +194,7 @@ export function PlanEditor({
                 >
                   <span className="flex min-w-0 items-center gap-1 text-sm font-semibold">
                     <span className="truncate">{row.name}</span>
-                    {row.timed && (
-                      <Timer className="size-3.5 shrink-0 text-muted-foreground" aria-label="Timed" />
-                    )}
+                    <KindIcon kind={row.kind} />
                   </span>
                   <Input
                     inputMode="numeric"
@@ -188,15 +205,17 @@ export function PlanEditor({
                   />
                   <div className="relative">
                     <Input
-                      inputMode="numeric"
-                      aria-label={`${row.name} ${row.timed ? "seconds" : "reps"}`}
+                      inputMode={row.kind === "cardio" ? "decimal" : "numeric"}
+                      aria-label={`${row.name} ${AMOUNT_LABEL[row.kind]}`}
                       value={row.amount}
                       onChange={(e) => patch(row.id, { amount: e.target.value })}
-                      className={`h-9 px-2 text-center tabular-nums ${row.timed ? "pr-4" : ""}`}
+                      className={`h-9 px-2 text-center tabular-nums ${
+                        row.kind === "timed" ? "pr-4" : row.kind === "cardio" ? "pr-6" : ""
+                      }`}
                     />
-                    {row.timed && (
+                    {AMOUNT_SUFFIX[row.kind] && (
                       <span className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-[0.65rem] text-muted-foreground">
-                        s
+                        {AMOUNT_SUFFIX[row.kind]}
                       </span>
                     )}
                   </div>
@@ -238,13 +257,16 @@ export function PlanEditor({
       <ExercisePicker
         store={store}
         exclude={rows.map((r) => r.name)}
-        onPick={(picked, { timed: created }) => {
-          if (created) update((s) => setExerciseTimed(s, picked, true));
-          const timed = created || isTimed(store, picked);
-          setRows((rs) => [
-            ...rs,
-            { id: newId(), name: picked, sets: "3", amount: timed ? "45" : "10", timed },
-          ]);
+        onPick={(picked, { kind: created }) => {
+          if (created) update((s) => setExerciseKind(s, picked, created));
+          const kind = created ?? exerciseKind(store, picked);
+          const defaults: Record<ExerciseKind, [string, string]> = {
+            reps: ["3", "10"],
+            timed: ["3", "45"],
+            cardio: ["1", "20"],
+          };
+          const [sets, amount] = defaults[kind];
+          setRows((rs) => [...rs, { id: newId(), name: picked, sets, amount, kind }]);
         }}
       />
 
@@ -282,7 +304,7 @@ export function PlanEditor({
       </div>
       {!canSave && (
         <p className="text-center text-xs text-muted-foreground">
-          Name it, add at least one exercise with sets and reps (or seconds), and
+          Name it, add at least one exercise with sets and reps (or a time), and
           name any new program.
         </p>
       )}

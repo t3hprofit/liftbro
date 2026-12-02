@@ -37,11 +37,22 @@ version just needs to work.
   ignored) so the owner's hand-typed "Battle rope" = seed "Battle Ropes";
   first load after the timed release auto-converts legacy sets when one
   column is all zeros (`upgradeLegacyTimedSets`), else leaves them.
+- Cardio (treadmill, bike, rower…): `Store.cardioExercises` (lower-cased,
+  never overlaps `timedExercises`; `exerciseKind()` → reps | timed | cardio).
+  A cardio entry is `{ weight: 0, reps: 0, seconds?, distance?, calories? }`
+  — miles, time or distance required, calories optional. Logger shows Time
+  (bare number = minutes, "32:15" ok) / Miles / Calories, read off the
+  machine. Plan target is `{ sets: 1, seconds }`, edited in minutes. PR =
+  farther (longer if no distance). Session header and History show miles
+  instead of "0 lb" for cardio-only sessions. Picker has "Create … · cardio";
+  Plans → EXERCISES is a Reps/Timed/Cardio picker. Seeds marked cardio on
+  first load after release (`seedCardioExercises`), moving any timed ones
+  over (a timed set is a valid time-only cardio entry).
 - Target audience includes the owner's wife, who is new to lifting and to
   apps: favour fewer decisions, pre-filled values, plain-English labels.
 - Planned next: TBD (ideas: per-exercise progress view with sparkline,
   weekly schedule, target weights / progression, planned-vs-actual in
-  history, rest timer)
+  history, rest timer, cardio pace / mph, km setting)
 - Look & feel: "gym bro" vibe — dark iron/steel, blood-red accent, Anton
   display font, uppercase headings. Explicitly NOT Planet Fitness purple/yellow.
 

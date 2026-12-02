@@ -1,27 +1,35 @@
 "use client";
 
 import { useState } from "react";
-import { Search, Timer } from "lucide-react";
+import { Activity, Dumbbell, Search, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { formatSet } from "@/lib/format";
 import {
   convertSetsToTime,
+  exerciseKind,
   exerciseNameSuggestions,
   filterExerciseNames,
-  isTimed,
-  setExerciseTimed,
+  setExerciseKind,
   unconvertedSets,
+  type ExerciseKind,
   type Store,
 } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 
 type UpdateFn = (fn: (s: Store) => Store) => void;
 
+const KINDS: { kind: ExerciseKind; label: string; Icon: typeof Timer }[] = [
+  { kind: "reps", label: "Reps", Icon: Dumbbell },
+  { kind: "timed", label: "Timed", Icon: Timer },
+  { kind: "cardio", label: "Cardio", Icon: Activity },
+];
+
 /**
- * Per-exercise settings. Today that's one thing: whether it's logged by time
- * (plank, battle ropes) or by weight × reps. Flipping an exercise to timed
+ * Per-exercise settings. Today that's one thing: whether it's logged by
+ * weight × reps, by time (plank, battle ropes) or as cardio (treadmill:
+ * time, distance, calories). Flipping an exercise to timed
  * when it has history offers to convert those sets, since before timed sets
  * existed people stuffed seconds into the reps or weight field.
  */
@@ -34,7 +42,8 @@ export function ExerciseSettings({ store, update }: { store: Store; update: Upda
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
-        Timed exercises get a seconds field instead of weight and reps.
+        Timed exercises get a seconds field instead of weight and reps. Cardio gets
+        time, miles and calories.
       </p>
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -55,31 +64,44 @@ export function ExerciseSettings({ store, update }: { store: Store; update: Upda
               </li>
             )}
             {names.map((name) => {
-              const timed = isTimed(store, name);
+              const kind = exerciseKind(store, name);
+              const timed = kind === "timed";
               const pending = unconvertedSets(store, name);
               const askConvert = timed && pending.length > 0 && !dismissed.includes(name);
               return (
                 <li key={name} className="px-2 py-1.5">
                   <div className="flex items-center gap-2">
                     <span className="flex-1 truncate text-sm font-semibold">{name}</span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={timed}
-                      aria-label={`${name} timed`}
-                      onClick={() => {
-                        update((s) => setExerciseTimed(s, name, !timed));
-                        setDismissed((d) => d.filter((n) => n !== name));
-                      }}
-                      className={cn(
-                        "flex items-center gap-1 rounded-md px-2 py-1 text-[0.7rem] font-semibold tracking-widest uppercase transition-colors",
-                        timed
-                          ? "bg-primary/15 text-primary"
-                          : "bg-muted text-muted-foreground hover:text-foreground"
-                      )}
+                    <div
+                      role="radiogroup"
+                      aria-label={`How ${name} is logged`}
+                      className="flex shrink-0 rounded-md bg-muted p-0.5"
                     >
-                      <Timer className="size-3.5" /> {timed ? "Timed" : "Reps"}
-                    </button>
+                      {KINDS.map(({ kind: k, label, Icon }) => (
+                        <button
+                          key={k}
+                          type="button"
+                          role="radio"
+                          aria-checked={kind === k}
+                          aria-label={`${name} ${label.toLowerCase()}`}
+                          onClick={() => {
+                            update((s) => setExerciseKind(s, name, k));
+                            setDismissed((d) => d.filter((n) => n !== name));
+                          }}
+                          className={cn(
+                            "flex items-center gap-1 rounded px-1.5 py-1 text-[0.65rem] font-semibold tracking-widest uppercase transition-colors",
+                            kind === k
+                              ? "bg-primary/15 text-primary"
+                              : "text-muted-foreground hover:text-foreground"
+                          )}
+                        >
+                          <Icon className="size-3.5" />
+                          <span className={kind === k ? "" : "sr-only sm:not-sr-only"}>
+                            {label}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                   {askConvert && (
                     <div className="mt-1.5 rounded-lg bg-muted px-3 py-2 text-xs">

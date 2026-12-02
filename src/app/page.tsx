@@ -5,11 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { WorkoutLogger } from "@/components/workout-logger";
 import { useWorkoutStore } from "@/hooks/use-workout-store";
-import { formatNumber, formatWorkoutDate } from "@/lib/format";
+import { formatDistance, formatNumber, formatWorkoutDate } from "@/lib/format";
 import {
   nextPlan,
   planGroups,
   startWorkout,
+  workoutDistance,
   workoutSetCount,
   workoutVolume,
   type Plan,
@@ -50,6 +51,8 @@ export default function TodayPage() {
 
   const last = store.workouts[store.workouts.length - 1];
   const lastPrs = last ? prCount(store, last) : 0;
+  const lastMiles = last ? workoutDistance(last) : 0;
+  const lastVolume = last ? workoutVolume(last) : 0;
   const suggested = nextPlan(store);
   const groups = planGroups(store);
 
@@ -152,8 +155,18 @@ export default function TodayPage() {
             <p className="mt-2 text-sm tabular-nums">
               <span className="font-semibold">{workoutSetCount(last)}</span>
               <span className="text-muted-foreground"> sets · </span>
-              <span className="font-semibold">{formatNumber(workoutVolume(last))}</span>
-              <span className="text-muted-foreground"> lb volume</span>
+              {(lastVolume > 0 || lastMiles === 0) && (
+                <>
+                  <span className="font-semibold">{formatNumber(lastVolume)}</span>
+                  <span className="text-muted-foreground"> lb volume</span>
+                </>
+              )}
+              {lastVolume > 0 && lastMiles > 0 && (
+                <span className="text-muted-foreground"> · </span>
+              )}
+              {lastMiles > 0 && (
+                <span className="font-semibold">{formatDistance(lastMiles)}</span>
+              )}
               {lastPrs > 0 && (
                 <>
                   <span className="text-muted-foreground"> · </span>

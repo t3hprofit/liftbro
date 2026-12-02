@@ -1,20 +1,24 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { History, Plus, Search, Timer, X } from "lucide-react";
+import { Activity, History, Plus, Search, Timer, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   exerciseKey,
+  exerciseKind,
   exerciseNameSuggestions,
   filterExerciseNames,
-  isTimed,
   recentExerciseNames,
+  type ExerciseKind,
   type Store,
 } from "@/lib/storage";
 
-type Row = { kind: "create" | "create-timed" | "recent" | "all"; name: string };
+type Row = {
+  kind: "create" | "create-timed" | "create-cardio" | "recent" | "all";
+  name: string;
+};
 
 function buildRows(store: Store, query: string, exclude: string[]): Row[] {
   const taken = new Set(exclude.map(exerciseKey));
@@ -37,8 +41,20 @@ function buildRows(store: Store, query: string, exclude: string[]): Row[] {
   if (q && !exactExists) {
     rows.push({ kind: "create", name: q });
     rows.push({ kind: "create-timed", name: q });
+    rows.push({ kind: "create-cardio", name: q });
   }
   return rows;
+}
+
+/** Small marker for non-weight exercises: a timer for timed, a pulse for cardio. */
+export function KindIcon({ kind, className = "size-3.5" }: { kind: ExerciseKind; className?: string }) {
+  if (kind === "timed") {
+    return <Timer className={`${className} shrink-0 text-muted-foreground`} aria-label="Timed" />;
+  }
+  if (kind === "cardio") {
+    return <Activity className={`${className} shrink-0 text-muted-foreground`} aria-label="Cardio" />;
+  }
+  return null;
 }
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
@@ -63,8 +79,9 @@ export function ExercisePicker({
   store: Store;
   /** Exercise names already in the active workout. */
   exclude: string[];
-  /** `timed` is true only when the user created a brand-new timed exercise. */
-  onPick: (name: string, opts: { timed: boolean }) => void;
+  /** `kind` is set only when the user created a brand-new timed or cardio
+   *  exercise; existing exercises keep whatever kind they already have. */
+  onPick: (name: string, opts: { kind?: "timed" | "cardio" }) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -75,7 +92,14 @@ export function ExercisePicker({
   );
 
   const pick = (row: Row) => {
-    onPick(row.name, { timed: row.kind === "create-timed" });
+    onPick(row.name, {
+      kind:
+        row.kind === "create-timed"
+          ? "timed"
+          : row.kind === "create-cardio"
+            ? "cardio"
+            : undefined,
+    });
     setQuery("");
     setOpen(false);
   };
@@ -147,13 +171,14 @@ export function ExercisePicker({
                   type="button"
                   onClick={() => pick(row)}
                   className={
-                    row.kind === "create" || row.kind === "create-timed"
+                    row.kind.startsWith("create")
                       ? "flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-primary transition-colors hover:bg-muted active:bg-muted"
                       : "flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted active:bg-muted"
                   }
                 >
                   {row.kind === "create" && <Plus className="size-4" />}
                   {row.kind === "create-timed" && <Timer className="size-4" />}
+                  {row.kind === "create-cardio" && <Activity className="size-4" />}
                   {row.kind === "recent" && (
                     <History className="size-4 text-muted-foreground" />
                   )}
@@ -169,10 +194,19 @@ export function ExercisePicker({
                         <span className="font-normal text-muted-foreground"> · timed</span>
                       </>
                     )}
+                    {row.kind === "create-cardio" && (
+                      <>
+                        Create <span className="text-foreground">“{row.name}”</span>
+                        <span className="font-normal text-muted-foreground">
+                          {" "}
+                          · cardio (time, distance)
+                        </span>
+                      </>
+                    )}
                     {(row.kind === "recent" || row.kind === "all") && row.name}
                   </span>
-                  {(row.kind === "recent" || row.kind === "all") && isTimed(store, row.name) && (
-                    <Timer className="size-3.5 text-muted-foreground" aria-label="Timed" />
+                  {(row.kind === "recent" || row.kind === "all") && (
+                    <KindIcon kind={exerciseKind(store, row.name)} />
                   )}
                 </button>
               </li>

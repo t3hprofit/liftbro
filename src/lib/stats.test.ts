@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { consistencyGrid, dayKey, prCount, prSetIds, summary } from "./stats";
 import {
+  addCardioSet,
   addExercise,
   addSet,
   addTimedSet,
@@ -134,5 +135,24 @@ describe("summary", () => {
     // but a gap week does
     const gapped = session(base(), day(4), [["Squat", [[100, 10]]]]);
     expect(summary(gapped, now).weekStreak).toBe(0);
+  });
+});
+
+describe("cardio PRs", () => {
+  it("flags farther distance, or longer time when no distance was logged", () => {
+    const run = (st: Store, iso: string, entry: Parameters<typeof addCardioSet>[2]) => {
+      let next = startWorkout(st, iso);
+      next = addExercise(next, "Treadmill");
+      next = addCardioSet(next, next.activeWorkout!.exercises[0].id, entry);
+      return finishWorkout(next, iso);
+    };
+    let s = run(base(), "2026-11-02T18:00:00.000Z", { seconds: 1800, distance: 2.5 });
+    expect(prSetIds(s).size).toBe(0);
+    s = run(s, "2026-11-04T18:00:00.000Z", { seconds: 1700, distance: 2.85, calories: 64 });
+    expect(prCount(s, s.workouts[1])).toBe(1);
+    s = run(s, "2026-11-06T18:00:00.000Z", { seconds: 3000, distance: 2.0 });
+    expect(prCount(s, s.workouts[2])).toBe(0); // longer, but not farther
+    s = run(s, "2026-11-08T18:00:00.000Z", { seconds: 3600 });
+    expect(prCount(s, s.workouts[3])).toBe(1); // time-only: beats 3000s
   });
 });

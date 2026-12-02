@@ -7,6 +7,7 @@ import { ConsistencyGrid, SummaryTiles } from "@/components/history-stats";
 import { PrBadge } from "@/components/pr-badge";
 import { useWorkoutStore } from "@/hooks/use-workout-store";
 import {
+  formatDistance,
   formatDuration,
   formatNumber,
   formatSet,
@@ -14,7 +15,12 @@ import {
   formatWorkoutDate,
 } from "@/lib/format";
 import { prSetIds } from "@/lib/stats";
-import { deleteWorkout, workoutSetCount, workoutVolume } from "@/lib/storage";
+import {
+  deleteWorkout,
+  workoutDistance,
+  workoutSetCount,
+  workoutVolume,
+} from "@/lib/storage";
 
 export default function HistoryPage() {
   const { store, update } = useWorkoutStore();
@@ -58,9 +64,11 @@ export default function HistoryPage() {
                 {formatTime(workout.startedAt)}
                 {workout.finishedAt &&
                   ` · ${formatDuration(workout.startedAt, workout.finishedAt)}`}
-                {` · ${workoutSetCount(workout)} sets · ${formatNumber(
-                  workoutVolume(workout)
-                )} lb`}
+                {` · ${workoutSetCount(workout)} sets`}
+                {(workoutVolume(workout) > 0 || workoutDistance(workout) === 0) &&
+                  ` · ${formatNumber(workoutVolume(workout))} lb`}
+                {workoutDistance(workout) > 0 &&
+                  ` · ${formatDistance(workoutDistance(workout))}`}
               </p>
             </div>
             <ConfirmButton

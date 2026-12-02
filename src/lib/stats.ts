@@ -5,16 +5,23 @@
 
 import { exerciseKey, type Store, type Workout, type WorkoutSet } from "./storage";
 
-type Best = { weight: number; reps: number; seconds: number };
+type Best = { weight: number; reps: number; seconds: number; distance: number };
 
 function beats(set: WorkoutSet, best: Best): boolean {
+  if (set.distance != null) return set.distance > best.distance;
   if (set.seconds != null) return set.seconds > best.seconds;
   if (set.weight > best.weight) return true;
   return set.weight === best.weight && set.reps > best.reps;
 }
 
 function raise(best: Best, set: WorkoutSet): Best {
-  if (set.seconds != null) return { ...best, seconds: Math.max(best.seconds, set.seconds) };
+  if (set.distance != null || set.seconds != null) {
+    return {
+      ...best,
+      seconds: Math.max(best.seconds, set.seconds ?? 0),
+      distance: Math.max(best.distance, set.distance ?? 0),
+    };
+  }
   if (set.weight > best.weight) return { ...best, weight: set.weight, reps: set.reps };
   if (set.weight === best.weight) return { ...best, reps: Math.max(best.reps, set.reps) };
   return best;
@@ -27,7 +34,8 @@ function chronological(store: Store): Workout[] {
 /**
  * Ids of sets that were a personal record when logged: heavier than any
  * earlier set of that exercise, or more reps at the same top weight, or
- * longer for timed work. The first session of an exercise never counts —
+ * longer for timed work, or farther for cardio (longer when no distance was
+ * logged). The first session of an exercise never counts —
  * you need something to beat. Covers finished history and, if present, the
  * active session (so PRs show up live while you lift).
  */
@@ -41,7 +49,7 @@ export function prSetIds(store: Store): Set<string> {
     for (const e of w.exercises) {
       const key = exerciseKey(e.name);
       for (const set of e.sets) {
-        const b = best.get(key) ?? { weight: -1, reps: 0, seconds: 0 };
+        const b = best.get(key) ?? { weight: -1, reps: 0, seconds: 0, distance: 0 };
         if (seenBefore.has(key) && beats(set, b)) prs.add(set.id);
         best.set(key, raise(b, set));
       }

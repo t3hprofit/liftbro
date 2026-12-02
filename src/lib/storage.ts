@@ -11,9 +11,18 @@ export type WorkoutSet = {
   weight: number;
   /** 0 for timed sets. */
   reps: number;
-  /** Present on timed sets (plank, battle ropes…). */
+  /** Present on timed sets (plank, battle ropes…) and on cardio entries
+   *  where a time was logged. */
   seconds?: number;
+  /** Cardio only: miles. Unit setting comes later. */
+  distance?: number;
+  /** Cardio only: what the machine says you burned. */
+  calories?: number;
 };
+
+/** How an exercise is logged: weight × reps, a hold time, or a cardio entry
+ *  (time / distance / calories). */
+export type ExerciseKind = "reps" | "timed" | "cardio";
 
 /**
  * What a plan asks for: N sets of M reps, or N sets of M seconds for timed
@@ -82,6 +91,9 @@ export type Store = {
   libraryVersion: number;
   /** Lower-cased names of exercises logged by time instead of weight × reps. */
   timedExercises: string[];
+  /** Lower-cased names of cardio exercises (treadmill, bike…). Never overlaps
+   *  timedExercises. */
+  cardioExercises: string[];
 };
 
 const STORAGE_KEY = "liftbro.v1";
@@ -125,10 +137,26 @@ export const SEED_EXERCISES = [
   "Plank",
   "Battle Ropes",
   "Dead Hang",
+  "Treadmill",
+  "Outdoor Run",
+  "Stationary Bike",
+  "Elliptical",
+  "Rowing Machine",
+  "Stair Climber",
 ];
 
 /** Exercises that are timed out of the box. Everything else is weight × reps. */
 export const SEED_TIMED_EXERCISES = ["Plank", "Battle Ropes", "Dead Hang"];
+
+/** Exercises that are cardio out of the box. */
+export const SEED_CARDIO_EXERCISES = [
+  "Treadmill",
+  "Outdoor Run",
+  "Stationary Bike",
+  "Elliptical",
+  "Rowing Machine",
+  "Stair Climber",
+];
 
 /**
  * Key for matching exercise names people typed by hand: case-insensitive,
@@ -433,6 +461,7 @@ export function emptyStore(): Store {
     programs: [],
     libraryVersion: LIBRARY_VERSION,
     timedExercises: SEED_TIMED_EXERCISES.map(nameKey),
+    cardioExercises: SEED_CARDIO_EXERCISES.map(nameKey),
   };
 }
 
@@ -470,12 +499,15 @@ export function loadStore(): Store {
     const timedExercises = firstTimedLoad
       ? SEED_TIMED_EXERCISES.map(nameKey)
       : (parsed.timedExercises as string[]);
+    const firstCardioLoad = !Array.isArray(parsed.cardioExercises);
+    const cardioExercises = firstCardioLoad ? [] : (parsed.cardioExercises as string[]);
     let store: Store = !Array.isArray(parsed.plans)
       ? {
           ...emptyStore(),
           workouts: parsed.workouts,
           activeWorkout: parsed.activeWorkout ?? null,
           timedExercises,
+          cardioExercises: SEED_CARDIO_EXERCISES.map(nameKey),
         }
       : syncLibrary({
           version: 1,
@@ -486,11 +518,13 @@ export function loadStore(): Store {
           libraryVersion:
             typeof parsed.libraryVersion === "number" ? parsed.libraryVersion : 1,
           timedExercises,
+          cardioExercises,
         });
     // Data from before timed sets existed: sets for now-timed exercises were
     // logged as weight × reps with the seconds in one column. Convert the
     // unambiguous ones once; the rest get the prompt on the Exercises screen.
     if (firstTimedLoad) store = upgradeLegacyTimedSets(store);
+    if (firstCardioLoad) store = seedCardioExercises(store);
     return store;
   } catch {
     return emptyStore();
@@ -601,6 +635,32 @@ export function addTimedSet(store: Store, exerciseId: string, seconds: number): 
   }));
 }
 
+/** What a cardio entry can carry. Time or distance is required. */
+export type CardioEntry = { seconds?: number; distance?: number; calories?: number };
+
+/**
+ * Log a cardio entry (treadmill, bike…). Needs a time or a distance; calories
+ * are optional. Seconds and calories must be positive whole numbers, distance
+ * positive (kept to 2 decimals). Anything invalid rejects the whole entry.
+ */
+export function addCardioSet(store: Store, exerciseId: string, entry: CardioEntry): Store {
+  const { seconds, distance, calories } = entry;
+  if (seconds == null && distance == null) return store;
+  if (seconds != null && !positiveInt(seconds)) return store;
+  if (distance != null && !(Number.isFinite(distance) && distance > 0)) return store;
+  if (calories != null && !positiveInt(calories)) return store;
+  const set: WorkoutSet = { id: newId(), weight: 0, reps: 0 };
+  if (seconds != null) set.seconds = seconds;
+  if (distance != null) set.distance = Math.round(distance * 100) / 100;
+  if (calories != null) set.calories = calories;
+  return updateActive(store, (w) => ({
+    ...w,
+    exercises: w.exercises.map((e) =>
+      e.id === exerciseId ? { ...e, sets: [...e.sets, set] } : e
+    ),
+  }));
+}
+
 export function removeSet(store: Store, exerciseId: string, setId: string): Store {
   return updateActive(store, (w) => ({
     ...w,
@@ -619,18 +679,43 @@ export function isTimed(store: Store, exerciseName: string): boolean {
   return store.timedExercises.includes(nameKey(exerciseName));
 }
 
-/** Mark an exercise as timed (or not). Existing sets are left as they are. */
-export function setExerciseTimed(store: Store, exerciseName: string, timed: boolean): Store {
+export function isCardio(store: Store, exerciseName: string): boolean {
+  return store.cardioExercises.includes(nameKey(exerciseName));
+}
+
+export function exerciseKind(store: Store, exerciseName: string): ExerciseKind {
+  if (isCardio(store, exerciseName)) return "cardio";
+  if (isTimed(store, exerciseName)) return "timed";
+  return "reps";
+}
+
+/** Set how an exercise is logged. Existing sets are left as they are. */
+export function setExerciseKind(store: Store, exerciseName: string, kind: ExerciseKind): Store {
   const key = nameKey(exerciseName);
-  if (!key) return store;
-  const has = store.timedExercises.includes(key);
-  if (timed === has) return store;
-  return {
-    ...store,
-    timedExercises: timed
-      ? [...store.timedExercises, key]
-      : store.timedExercises.filter((k) => k !== key),
-  };
+  if (!key || exerciseKind(store, exerciseName) === kind) return store;
+  const timed = store.timedExercises.filter((k) => k !== key);
+  const cardio = store.cardioExercises.filter((k) => k !== key);
+  if (kind === "timed") timed.push(key);
+  if (kind === "cardio") cardio.push(key);
+  return { ...store, timedExercises: timed, cardioExercises: cardio };
+}
+
+/** Mark an exercise as timed, or back to weight × reps if it was timed. */
+export function setExerciseTimed(store: Store, exerciseName: string, timed: boolean): Store {
+  if (timed) return setExerciseKind(store, exerciseName, "timed");
+  return isTimed(store, exerciseName) ? setExerciseKind(store, exerciseName, "reps") : store;
+}
+
+/**
+ * First load after cardio shipped: mark the seed cardio exercises as cardio.
+ * Ones someone had already made timed move over too — a timed set is a valid
+ * cardio entry (time only), so nothing in history needs converting.
+ */
+export function seedCardioExercises(store: Store): Store {
+  return SEED_CARDIO_EXERCISES.reduce(
+    (s, name) => setExerciseKind(s, name, "cardio"),
+    store
+  );
 }
 
 /**
@@ -955,6 +1040,14 @@ export function filterExerciseNames(names: string[], query: string): string[] {
 export function workoutVolume(workout: Workout): number {
   return workout.exercises.reduce(
     (total, e) => total + e.sets.reduce((sum, s) => sum + s.weight * s.reps, 0),
+    0
+  );
+}
+
+/** Miles covered across a workout's cardio entries. */
+export function workoutDistance(workout: Workout): number {
+  return workout.exercises.reduce(
+    (total, e) => total + e.sets.reduce((sum, s) => sum + (s.distance ?? 0), 0),
     0
   );
 }

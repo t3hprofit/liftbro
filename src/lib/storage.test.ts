@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addCardioSet,
   addExercise,
   addSet,
   addProgram,
@@ -12,6 +13,7 @@ import {
   deleteWorkout,
   emptyStore,
   exerciseKey,
+  exerciseKind,
   exerciseNameSuggestions,
   filterExerciseNames,
   finishWorkout,
@@ -29,7 +31,9 @@ import {
   recentExerciseNames,
   removeExercise,
   removeSet,
+  SEED_CARDIO_EXERCISES,
   SEED_TIMED_EXERCISES,
+  setExerciseKind,
   setExerciseTimed,
   saveStore,
   SEED_EXERCISES,
@@ -39,6 +43,7 @@ import {
   unconvertedSets,
   upgradeLegacyTimedSets,
   updatePlan,
+  workoutDistance,
   workoutSetCount,
   workoutVolume,
   type Store,
@@ -785,5 +790,80 @@ describe("upgrading hand-named timed exercises", () => {
     expect(names).toContain("Battle rope");
     expect(names).not.toContain("Battle Ropes");
     expect(lastPerformance(loadStore(), "Battle Ropes")!.sets[0].seconds).toBe(30);
+  });
+});
+
+describe("cardio exercises", () => {
+  it("seeds treadmill, bike etc. as cardio, distinct from timed", () => {
+    const s = emptyStore();
+    expect(exerciseKind(s, "Treadmill")).toBe("cardio");
+    expect(exerciseKind(s, "stationary bike")).toBe("cardio");
+    expect(exerciseKind(s, "Plank")).toBe("timed");
+    expect(exerciseKind(s, "Squat")).toBe("reps");
+    expect(isTimed(s, "Treadmill")).toBe(false);
+    for (const name of SEED_CARDIO_EXERCISES) expect(SEED_EXERCISES).toContain(name);
+  });
+
+  it("switches kinds exclusively and idempotently", () => {
+    let s = emptyStore();
+    s = setExerciseKind(s, "Battle Ropes", "cardio");
+    expect(exerciseKind(s, "battle rope")).toBe("cardio");
+    expect(isTimed(s, "Battle Ropes")).toBe(false);
+    expect(setExerciseKind(s, "BATTLE ROPES", "cardio")).toBe(s);
+    s = setExerciseKind(s, "Battle Ropes", "timed");
+    expect(exerciseKind(s, "Battle Ropes")).toBe("timed");
+    expect(s.cardioExercises).not.toContain(exerciseKey("Battle Ropes"));
+    s = setExerciseKind(s, "Battle Ropes", "reps");
+    expect(exerciseKind(s, "Battle Ropes")).toBe("reps");
+    // un-timing a cardio exercise leaves it cardio
+    expect(setExerciseTimed(s, "Treadmill", false)).toBe(s);
+  });
+
+  it("logs time, distance and calories; time or distance is enough", () => {
+    let s = startWorkout(emptyStore());
+    s = addExercise(s, "Treadmill");
+    const id = s.activeWorkout!.exercises[0].id;
+    s = addCardioSet(s, id, { seconds: 1935, distance: 2.854, calories: 64 });
+    expect(s.activeWorkout!.exercises[0].sets[0]).toMatchObject({
+      weight: 0,
+      reps: 0,
+      seconds: 1935,
+      distance: 2.85,
+      calories: 64,
+    });
+    s = addCardioSet(s, id, { distance: 1 });
+    expect(s.activeWorkout!.exercises[0].sets[1]).not.toHaveProperty("seconds");
+    s = addCardioSet(s, id, { seconds: 600 });
+    expect(s.activeWorkout!.exercises[0].sets[2]).not.toHaveProperty("distance");
+    expect(workoutDistance(s.activeWorkout!)).toBeCloseTo(3.85);
+    expect(workoutVolume(s.activeWorkout!)).toBe(0);
+
+    const len = (x: Store) => x.activeWorkout!.exercises[0].sets.length;
+    expect(len(addCardioSet(s, id, { calories: 100 }))).toBe(3);
+    expect(len(addCardioSet(s, id, {}))).toBe(3);
+    expect(len(addCardioSet(s, id, { seconds: 0, distance: 1 }))).toBe(3);
+    expect(len(addCardioSet(s, id, { distance: -1 }))).toBe(3);
+    expect(len(addCardioSet(s, id, { distance: NaN }))).toBe(3);
+    expect(len(addCardioSet(s, id, { seconds: 60, calories: 1.5 }))).toBe(3);
+  });
+
+  it("seeds cardio on the first load after the update, moving timed treadmills over", () => {
+    localStorage.setItem(
+      "liftbro.v1",
+      JSON.stringify({
+        version: 1,
+        workouts: [],
+        activeWorkout: null,
+        plans: [],
+        libraryVersion: LIBRARY_VERSION,
+        timedExercises: ["plank", "treadmill"],
+      })
+    );
+    const s = loadStore();
+    expect(s.timedExercises).toEqual(["plank"]);
+    expect(s.cardioExercises).toEqual(SEED_CARDIO_EXERCISES.map(exerciseKey));
+    // one-shot: un-marking a seed sticks
+    saveStore(setExerciseKind(s, "Elliptical", "reps"));
+    expect(exerciseKind(loadStore(), "Elliptical")).toBe("reps");
   });
 });
