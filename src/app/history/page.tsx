@@ -2,6 +2,7 @@
 
 import { Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { BackupCard } from "@/components/backup-card";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ConsistencyGrid, SummaryTiles } from "@/components/history-stats";
 import { PrBadge } from "@/components/pr-badge";
@@ -34,22 +35,26 @@ export default function HistoryPage() {
   );
   const prs = prSetIds(store);
 
-  if (workouts.length === 0) {
-    return (
-      <div className="pt-16 text-center">
-        <h1 className="display text-3xl">No history yet</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Go pick something heavy up, then put it back down.
-        </p>
-      </div>
-    );
-  }
+  // One tree for both states, so restoring on an empty device doesn't
+  // remount BackupCard and lose its "Restored" message.
+  const empty = workouts.length === 0;
 
   return (
-    <div className="space-y-4 pt-2">
-      <h1 className="display text-2xl">History</h1>
-      <SummaryTiles store={store} />
-      <ConsistencyGrid store={store} />
+    <div className={empty ? "space-y-16 pt-16" : "space-y-4 pt-2"}>
+      {empty ? (
+        <div className="text-center">
+          <h1 className="display text-3xl">No history yet</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Go pick something heavy up, then put it back down.
+          </p>
+        </div>
+      ) : (
+        <>
+          <h1 className="display text-2xl">History</h1>
+          <SummaryTiles store={store} />
+          <ConsistencyGrid store={store} />
+        </>
+      )}
       {workouts.map((workout) => (
         <Card key={workout.id}>
           <CardHeader>
@@ -104,6 +109,7 @@ export default function HistoryPage() {
           </CardContent>
         </Card>
       ))}
+      <BackupCard store={store} update={update} />
     </div>
   );
 }

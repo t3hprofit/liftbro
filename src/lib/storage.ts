@@ -499,52 +499,61 @@ export function loadStore(): Store {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return emptyStore();
-    const parsed = JSON.parse(raw) as Partial<Store>;
-    if (parsed?.version !== 1 || !Array.isArray(parsed.workouts)) {
-      return emptyStore();
-    }
-    // Data saved before plans existed gets the whole library. Data from the
-    // first plans release (no libraryVersion) is treated as version 1 so
-    // syncLibrary adds only what's new.
-    const firstTimedLoad = !Array.isArray(parsed.timedExercises);
-    const timedExercises = firstTimedLoad
-      ? SEED_TIMED_EXERCISES.map(nameKey)
-      : (parsed.timedExercises as string[]);
-    const firstCardioLoad = !Array.isArray(parsed.cardioExercises);
-    const cardioExercises = firstCardioLoad ? [] : (parsed.cardioExercises as string[]);
-    const firstNoDistanceLoad = !Array.isArray(parsed.cardioNoDistance);
-    const cardioNoDistance = firstNoDistanceLoad ? [] : (parsed.cardioNoDistance as string[]);
-    let store: Store = !Array.isArray(parsed.plans)
-      ? {
-          ...emptyStore(),
-          workouts: parsed.workouts,
-          activeWorkout: parsed.activeWorkout ?? null,
-          timedExercises,
-          cardioExercises: SEED_CARDIO_EXERCISES.map(nameKey),
-          cardioNoDistance,
-        }
-      : syncLibrary({
-          version: 1,
-          workouts: parsed.workouts,
-          activeWorkout: parsed.activeWorkout ?? null,
-          plans: parsed.plans,
-          programs: Array.isArray(parsed.programs) ? parsed.programs : [],
-          libraryVersion:
-            typeof parsed.libraryVersion === "number" ? parsed.libraryVersion : 1,
-          timedExercises,
-          cardioExercises,
-          cardioNoDistance,
-        });
-    // Data from before timed sets existed: sets for now-timed exercises were
-    // logged as weight × reps with the seconds in one column. Convert the
-    // unambiguous ones once; the rest get the prompt on the Exercises screen.
-    if (firstTimedLoad) store = upgradeLegacyTimedSets(store);
-    if (firstCardioLoad) store = seedCardioExercises(store);
-    if (firstNoDistanceLoad) store = seedNoDistanceExercises(store);
-    return store;
+    return migrateStore(JSON.parse(raw)) ?? emptyStore();
   } catch {
     return emptyStore();
   }
+}
+
+/**
+ * Bring saved data (from localStorage or a backup file) up to the current
+ * shape, filling in anything added since it was written. Null if it isn't
+ * LiftBro data at all.
+ */
+export function migrateStore(data: unknown): Store | null {
+  const parsed = data as Partial<Store> | null;
+  if (parsed?.version !== 1 || !Array.isArray(parsed.workouts)) {
+    return null;
+  }
+  // Data saved before plans existed gets the whole library. Data from the
+  // first plans release (no libraryVersion) is treated as version 1 so
+  // syncLibrary adds only what's new.
+  const firstTimedLoad = !Array.isArray(parsed.timedExercises);
+  const timedExercises = firstTimedLoad
+    ? SEED_TIMED_EXERCISES.map(nameKey)
+    : (parsed.timedExercises as string[]);
+  const firstCardioLoad = !Array.isArray(parsed.cardioExercises);
+  const cardioExercises = firstCardioLoad ? [] : (parsed.cardioExercises as string[]);
+  const firstNoDistanceLoad = !Array.isArray(parsed.cardioNoDistance);
+  const cardioNoDistance = firstNoDistanceLoad ? [] : (parsed.cardioNoDistance as string[]);
+  let store: Store = !Array.isArray(parsed.plans)
+    ? {
+        ...emptyStore(),
+        workouts: parsed.workouts,
+        activeWorkout: parsed.activeWorkout ?? null,
+        timedExercises,
+        cardioExercises: SEED_CARDIO_EXERCISES.map(nameKey),
+        cardioNoDistance,
+      }
+    : syncLibrary({
+        version: 1,
+        workouts: parsed.workouts,
+        activeWorkout: parsed.activeWorkout ?? null,
+        plans: parsed.plans,
+        programs: Array.isArray(parsed.programs) ? parsed.programs : [],
+        libraryVersion:
+          typeof parsed.libraryVersion === "number" ? parsed.libraryVersion : 1,
+        timedExercises,
+        cardioExercises,
+        cardioNoDistance,
+      });
+  // Data from before timed sets existed: sets for now-timed exercises were
+  // logged as weight × reps with the seconds in one column. Convert the
+  // unambiguous ones once; the rest get the prompt on the Exercises screen.
+  if (firstTimedLoad) store = upgradeLegacyTimedSets(store);
+  if (firstCardioLoad) store = seedCardioExercises(store);
+  if (firstNoDistanceLoad) store = seedNoDistanceExercises(store);
+  return store;
 }
 
 export function saveStore(store: Store): void {

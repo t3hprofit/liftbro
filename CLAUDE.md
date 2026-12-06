@@ -54,6 +54,16 @@ version just needs to work.
   over (`seedNoDistanceExercises`). Seeds marked cardio on
   first load after release (`seedCardioExercises`), moving any timed ones
   over (a timed set is a valid time-only cardio entry).
+- Backup (bottom of History, also on the empty state so a new phone can
+  restore): SAVE BACKUP writes `liftbro-backup-YYYY-MM-DD.json`
+  (`{ app, format: 1, exportedAt, data: Store }`) via the share sheet on
+  touch devices, a download elsewhere. RESTORE never deletes: on a device
+  with no history it replaces the store; otherwise it merges (sessions/plans/
+  programs missing by id or name, exercise kinds only for unknown names).
+  Pure logic in `src/lib/backup.ts`; files go through `migrateStore` like
+  localStorage does. "Last backup" date lives in `liftbro.lastBackup`, outside
+  the store. `navigator.storage.persist()` requested on load. Stopgap until
+  the planned database + logins.
 - Target audience includes the owner's wife, who is new to lifting and to
   apps: favour fewer decisions, pre-filled values, plain-English labels.
 - Planned next: TBD (ideas: per-exercise progress view with sparkline,
